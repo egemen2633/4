@@ -1,8 +1,11 @@
 #include <assert.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/mman.h>
 
 #define KIB4 0x1000
 
@@ -11,6 +14,47 @@ typedef int32_t I4;
 typedef uint8_t U1;
 typedef uint32_t U4;
 typedef uint64_t U8;
+
+
+bool is_digit(U1 c) { return c - '0' < 10u; }
+bool is_lower(U1 c) { return c - 'a' < 26u; }
+bool is_upper(U1 c) { return c - 'A' < 26u; }
+U1 to_lower(U1 c) { return c | 32; }
+U1 to_upper(U1 c) { return c & ~32; }
+bool is_alpha(U1 c) { return is_upper(to_upper(c)); }
+bool is_alnum(U1 c) { return is_alpha(c) || is_digit(c); }
+bool is_space(U1 c) { return c == ' ' || c == '\t' || c == '\n'; }
+bool is_printable(U1 c) { return c - ' ' < 95u; }
+
+U1 to_HEX(U1 c) {
+	static U1 chars[16] = "0123456789ABCDEF";
+	assert(!(c & 0xF0));
+	return chars[c];
+}
+
+void print_char1(U1 c) {
+	if (is_printable(c)) {
+		if (c == '\\')
+			putchar('\\');
+		putchar(c);
+		return;
+	}
+
+	fwrite((U1[3]){
+		'\\', to_HEX(c & 0xF), to_HEX(c >> 4)
+	}, 1, 3, stdout);
+}
+
+void print_char2(U1 c) {
+	if (is_alnum(c) || c == '_') {
+		putchar(c);
+		return;
+	}
+
+	putchar('~');
+	print_char1(c);
+}
+
 
 typedef struct Str Str;
 
@@ -24,6 +68,7 @@ I4 cmp_Str(Str x, Str y) {
 	return dl ? dl : memcmp(x.start, y.start, x.length);
 }
 
+
 typedef struct FIFO FIFO;
 
 struct FIFO {
@@ -33,6 +78,7 @@ struct FIFO {
 	void (*commit)(void *ins, U4 count);
 };
 
+
 typedef struct MF4 MF4;
 
 struct MF4 {
@@ -40,6 +86,23 @@ struct MF4 {
 	U4 start;
 	U4 end;
 };
+
+void alloc_MF4(MF4 *mf) {
+	int fd = memfd_create("", 0);
+	assert(fd != -1);
+	assert(ftruncate(fd, KIB4) != -1);
+	assert((mf->buffer = mmap(NULL, KIB4 * 2, PROT_NONE,
+		MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
+	assert(mmap(mf->buffer, KIB4, PROT_READ | PROT_WRITE,
+		MAP_SHARED | MAP_FIXED, fd, 0) != MAP_FAILED);
+	assert(mmap(mf->buffer + KIB4, KIB4, PROT_READ | PROT_WRITE,
+		MAP_SHARED | MAP_FIXED, fd, 0) != MAP_FAILED);
+	close(fd);
+}
+
+void free_MF4(MF4 *mf) {
+	munmap(mf->buffer, KIB4 * 2);
+}
 
 Str get_str_MF4(void *ins) {
 	MF4 *mf = ins;
@@ -75,11 +138,13 @@ FIFO fifo_mf4 = {
 	.commit = &commit_MF4
 };
 
+
 typedef struct Source Source;
 
 struct Source {
-  	U4 (*read)(void *ins, Str into);
+	U4 (*read)(void *ins, Str into);
 };
+
 
 U4 read_file(void *ins, Str into) {
 	U4 _read = read((U8)ins, into.start, into.length);
@@ -89,8 +154,9 @@ U4 read_file(void *ins, Str into) {
 
 Source source_file = {.read = &read_file};
 
-U4 pull(U4 min, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
-	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, min));
+
+U4 pull(U4 count, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
+	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, count));
 	fifo->commit(ins_fifo, _read);
 	return _read;
 }
