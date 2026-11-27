@@ -37,6 +37,7 @@ U1 to_HEX(U1 c) {
 U1 from_hex(U1 c) {
 	c -= '0';
 	if (c < 10) return c;
+	c -= 'A' - '0';
 	c &= ~32;
 	if (c < 6) return c + 10;
 	abort();

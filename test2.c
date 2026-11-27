@@ -35,12 +35,13 @@ bool next_Iter(Iter *it, U1 *out) {
 
 typedef struct Token Token;
 typedef void PrintToken(Token *);
-typedef Token MatchLexer(Str str);
+typedef void MatchLexer(Str, Token *);
 typedef struct RuleLexer RuleLexer;
 
-#define NULL_TAG_TOKEN 0
-#define CHAR_TAG_TOKEN 1
-#define STR_TAG_TOKEN 2
+#define FAIL_TAG_TOKEN 0
+#define NO_OUT_TAG_TOKEN 1
+#define CHAR_TAG_TOKEN 2
+#define STR_TAG_TOKEN 3
 
 struct Token {
 	U4 tag;
@@ -56,14 +57,20 @@ struct RuleLexer {
 	MatchLexer *match;
 };
 
-Token match_char(Str str) {
+void match_char(Str str, Token *t) {
 	Iter it = create_Iter(str);
-	Token t;
-	t.tag = NULL_TAG_TOKEN;
-	t.read = 0;
-	if (!next_Iter(&it, &t.data.c)) return t;
-	t.tag = CHAR_TAG_TOKEN;
-	t.read = it.i + str.length;
-	return t;
+	t->tag = FAIL_TAG_TOKEN; t->read = 0;
+	if (!next_Iter(&it, &t->data.c)) return;
+	t->tag = CHAR_TAG_TOKEN; t->read = it.i + str.length;
 }
 
+void match_space(Str str, Token *t) {
+	Iter it = create_Iter(str);
+	U1 c;
+	U4 last;
+	do
+		last = it.i;
+	while (next_Iter(&it, &c) && is_space(c));
+	t->read = str.length + last;
+	t->tag = NO_OUT_TAG_TOKEN;
+}
