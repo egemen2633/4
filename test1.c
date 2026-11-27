@@ -35,9 +35,10 @@ U1 to_HEX(U1 c) {
 }
 
 U1 from_hex(U1 c) {
-	if (is_digit(c)) return c - '0';
-	if (is_lower(c)) return c - 'a' + 10;
-	if (is_upper(c)) return c - 'A' + 10;
+	c -= '0';
+	if (c < 10) return c;
+	c &= ~32;
+	if (c < 6) return c + 10;
 	abort();
 }
 
