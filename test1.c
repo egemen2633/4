@@ -1,8 +1,8 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #define KIB4 0x1000
 
@@ -11,7 +11,6 @@ typedef int32_t I4;
 typedef uint8_t U1;
 typedef uint32_t U4;
 typedef uint64_t U8;
-
 
 typedef struct Str Str;
 
@@ -25,7 +24,6 @@ I4 cmp_Str(Str x, Str y) {
 	return dl ? dl : memcmp(x.start, y.start, x.length);
 }
 
-
 typedef struct FIFO FIFO;
 
 struct FIFO {
@@ -34,7 +32,6 @@ struct FIFO {
 	Str (*reserve)(void *ins, U4 min);
 	void (*commit)(void *ins, U4 count);
 };
-
 
 typedef struct MF4 MF4;
 
@@ -78,18 +75,22 @@ FIFO fifo_mf4 = {
 	.commit = &commit_MF4
 };
 
-
 typedef struct Source Source;
 
 struct Source {
-	U4 (*read)(void *ins, Str into);
+  	U4 (*read)(void *ins, Str into);
 };
-
 
 U4 read_file(void *ins, Str into) {
-	return fread(into.start, 1, into.length, ins);
+	U4 _read = read((U8)ins, into.start, into.length);
+	assert(_read != -1);
+	return _read;
 }
 
-Source source_file = {
-	.read = &read_file
-};
+Source source_file = {.read = &read_file};
+
+U4 pull(U4 min, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
+	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, min));
+	fifo->commit(ins_fifo, _read);
+	return _read;
+}
