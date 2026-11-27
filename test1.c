@@ -3,11 +3,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/mman.h>
 
 #define KIB4 0x1000
+#define container_of(x, T, m) ((T *)((U1 *)(x) - offsetof(T, m)))
 
 typedef int32_t I4;
 
@@ -30,6 +32,13 @@ U1 to_HEX(U1 c) {
 	static U1 chars[16] = "0123456789ABCDEF";
 	assert(!(c & 0xF0));
 	return chars[c];
+}
+
+U1 from_hex(U1 c) {
+	if (is_digit(c)) return c - '0';
+	if (is_lower(c)) return c - 'a' + 10;
+	if (is_upper(c)) return c - 'A' + 10;
+	abort();
 }
 
 void print_char1(U1 c) {
@@ -56,6 +65,8 @@ void print_char2(U1 c) {
 }
 
 
+#define cStr(x) ((Str){.start = (U1 *)x, .length = sizeof(x) - 1})
+
 typedef struct Str Str;
 
 struct Str {
@@ -66,6 +77,12 @@ struct Str {
 I4 cmp_Str(Str x, Str y) {
 	I4 dl = x.length - y.length;
 	return dl ? dl : memcmp(x.start, y.start, x.length);
+}
+
+void print_Str(Str x, void (*print_char)(U1)) {
+	U1 *ptr = x.start + x.length;
+	for (I4 i = -x.length; i; i++)
+		print_char(ptr[i]);
 }
 
 
@@ -159,4 +176,51 @@ U4 pull(U4 count, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) 
 	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, count));
 	fifo->commit(ins_fifo, _read);
 	return _read;
+}
+
+
+typedef struct SL SL;
+
+struct SL {
+	SL *next;
+};
+
+SL *pop_next_SL(SL *prev) {
+	SL *x = prev->next;
+	prev->next = x->next;
+	return x;
+}
+
+void insert_after_SL(SL *prev, SL *x) {
+	x->next = prev->next;
+	prev->next = x;
+}
+
+
+typedef struct DL DL;
+
+struct DL {
+	DL *next;
+	DL *prev;
+};
+
+DL *pop_DL(DL *x) {
+	x->prev->next = x->next;
+	x->next->prev = x->prev;
+	return x;
+}
+
+void insert_DL(DL *prev, DL *x, DL *next) {
+	x->prev = prev;
+	x->next = next;
+	prev->next = x;
+	next->prev = x;
+}
+
+void insert_after_DL(DL *prev, DL *x) {
+	insert_DL(prev, x, prev->next);
+}
+
+void insert_before_DL(DL *next, DL *x) {
+	insert_DL(next->prev, x, next);
 }
