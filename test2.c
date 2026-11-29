@@ -38,10 +38,10 @@ typedef void PrintToken(Token *);
 typedef void MatchLexer(Str, Token *);
 typedef struct RuleLexer RuleLexer;
 
-#define FAIL_TAG_TOKEN 0
-#define NO_OUT_TAG_TOKEN 1
-#define CHAR_TAG_TOKEN 2
-#define STR_TAG_TOKEN 3
+#define NONE_TAG_TOKEN 0
+#define EOF_TAG_TOKEN 1
+#define CHAR_TAG_TOKEN 3
+#define STR_TAG_TOKEN 4
 
 struct Token {
 	U4 tag;
@@ -59,7 +59,7 @@ struct RuleLexer {
 
 void match_char(Str str, Token *t) {
 	Iter it = create_Iter(str);
-	t->tag = FAIL_TAG_TOKEN; t->read = 0;
+	t->tag = EOF_TAG_TOKEN; t->read = 0;
 	if (!next_Iter(&it, &t->data.c)) return;
 	t->tag = CHAR_TAG_TOKEN; t->read = it.i + str.length;
 }
@@ -71,6 +71,29 @@ void match_space(Str str, Token *t) {
 	do
 		last = it.i;
 	while (next_Iter(&it, &c) && is_space(c));
+	t->tag = NONE_TAG_TOKEN;
 	t->read = str.length + last;
-	t->tag = NO_OUT_TAG_TOKEN;
+}
+
+void match_str(Str str, Token *t) {}
+
+
+void match_lexer(RuleLexer *first, Token *t,
+		FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
+	RuleLexer *rule = first;
+loop:
+	rule->match(fifo->get_str(ins_fifo), t);
+	fifo->consume(ins_fifo, t->read);
+	rule = container_of(rule->link.next, RuleLexer, link);
+	switch (t->tag) {
+	case EOF_TAG_TOKEN:
+		if (!pull(0, fifo, ins_fifo, source, ins_source)) return;
+		rule = first;
+		goto loop;
+	case NONE_TAG_TOKEN:
+		if (t->read) rule = first;
+		goto loop;
+	default:
+		return;
+	}
 }

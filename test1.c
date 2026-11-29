@@ -90,9 +90,11 @@ void print_Str(Str x, void (*print_char)(U1)) {
 
 typedef struct FIFO FIFO;
 
+typedef void consume_FIFO(void *ins, U4 count);
+
 struct FIFO {
 	Str (*get_str)(void *ins);
-	void (*consume)(void *ins, U4 count);
+	consume_FIFO *consume;
 	Str (*reserve)(void *ins, U4 min);
 	void (*commit)(void *ins, U4 count);
 };
@@ -174,8 +176,8 @@ U4 read_file(void *ins, Str into) {
 Source source_file = {.read = &read_file};
 
 
-U4 pull(U4 count, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
-	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, count));
+U4 pull(U4 min, FIFO *fifo, void *ins_fifo, Source *source, void *ins_source) {
+	U4 _read = source->read(ins_source, fifo->reserve(ins_fifo, min));
 	fifo->commit(ins_fifo, _read);
 	return _read;
 }
